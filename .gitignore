@@ -1,0 +1,16 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Data (keep folders but ignore generated content)
+data/final/*
+!data/final/.gitkeep
+data/intermediate/*
+!data/intermediate/.gitkeep

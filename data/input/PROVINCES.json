@@ -1,0 +1,61 @@
+[
+    {
+        "time_zone_name": "Western Indonesia Time",
+        "abbreviation": "WIB",
+        "utc_offset": "UTC+07:00",
+        "provinces": [
+            "Aceh",
+            "North Sumatra",
+            "West Sumatra",
+            "Riau",
+            "Riau Islands",
+            "Jambi",
+            "South Sumatra",
+            "Bengkulu",
+            "Lampung",
+            "Bangka Belitung Islands",
+            "Jakarta Special Capital Region",
+            "Banten",
+            "West Java",
+            "Central Java",
+            "Special Region of Yogyakarta",
+            "East Java",
+            "West Kalimantan",
+            "Central Kalimantan"
+        ]
+    },
+    {
+        "time_zone_name": "Central Indonesia Time",
+        "abbreviation": "WITA",
+        "utc_offset": "UTC+08:00",
+        "provinces": [
+            "North Kalimantan",
+            "East Kalimantan",
+            "South Kalimantan",
+            "Bali",
+            "West Nusa Tenggara",
+            "East Nusa Tenggara",
+            "West Sulawesi",
+            "South Sulawesi",
+            "Central Sulawesi",
+            "Southeast Sulawesi",
+            "Gorontalo",
+            "North Sulawesi"
+        ]
+    },
+    {
+        "time_zone_name": "Eastern Indonesia Time",
+        "abbreviation": "WIT",
+        "utc_offset": "UTC+09:00",
+        "provinces": [
+            "Maluku",
+            "North Maluku",
+            "Papua",
+            "West Papua",
+            "South Papua",
+            "Central Papua",
+            "Highland Papua",
+            "Southwest Papua"
+        ]
+    }
+]
