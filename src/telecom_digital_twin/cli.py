@@ -71,6 +71,7 @@ class PipelineConfig:
     sample_users: int | None
     sample_days: int | None
     skip_validation: bool
+    verbose: bool
 
 
 def parse_args() -> PipelineConfig:
@@ -94,23 +95,36 @@ def parse_args() -> PipelineConfig:
         help="Use fast-dev sampling (5k users, 7 days).",
     )
     parser.add_argument("--skip-validation", action="store_true")
+    parser.add_argument(
+        "--verbose",
+        action="store_true",
+        help="Show detailed debug output during pipeline execution.",
+    )
 
     args = parser.parse_args()
 
     sample_users = args.sample_users
     sample_days = args.sample_days
+    n_users = args.n_users
+    n_users_proto = args.n_users_proto
+    
     if args.fast_dev:
         if sample_users is None:
             sample_users = 5000
         if sample_days is None:
             sample_days = 7
+        # Optimize: generate only the users we need for fast-dev
+        if n_users > sample_users:
+            n_users = sample_users
+        if n_users_proto > sample_users:
+            n_users_proto = min(sample_users, 1000)  # Cap prototype at 1000 for fast-dev
 
     return PipelineConfig(
         seed=args.seed,
         n_cells=args.n_cells,
         n_cells_proto=args.n_cells_proto,
-        n_users=args.n_users,
-        n_users_proto=args.n_users_proto,
+        n_users=n_users,
+        n_users_proto=n_users_proto,
         days=args.days,
         mean_sessions_per_day=args.mean_sessions_per_day,
         dispersion_k=args.dispersion_k,
@@ -118,6 +132,7 @@ def parse_args() -> PipelineConfig:
         sample_users=sample_users,
         sample_days=sample_days,
         skip_validation=args.skip_validation,
+        verbose=args.verbose,
     )
 
 
@@ -400,6 +415,25 @@ def run_pipeline(cfg: PipelineConfig) -> int:
             console.log(msg)
         else:
             print(msg)
+    
+    def debug(msg: str) -> None:
+        """Print debug message only if verbose is enabled."""
+        if cfg.verbose:
+            if console:
+                console.print(f"[dim]{msg}[/dim]")
+            else:
+                print(f"[DEBUG] {msg}")
+
+    if cfg.verbose:
+        debug(f"Pipeline configuration:")
+        debug(f"  seed: {cfg.seed}")
+        debug(f"  n_cells: {cfg.n_cells} (proto: {cfg.n_cells_proto})")
+        debug(f"  n_users: {cfg.n_users} (proto: {cfg.n_users_proto})")
+        debug(f"  days: {cfg.days}")
+        debug(f"  sample_users: {cfg.sample_users}")
+        debug(f"  sample_days: {cfg.sample_days}")
+        debug(f"  mean_sessions_per_day: {cfg.mean_sessions_per_day}")
+        debug(f"  start_date_local: {cfg.start_date_local}")
 
     if cfg.sample_users is not None or cfg.sample_days is not None:
         log("Note: sampling is enabled. Sessions and events reflect the sampled window.")
@@ -448,12 +482,14 @@ def run_pipeline(cfg: PipelineConfig) -> int:
 
     try:
         def run_cells():
+            debug(f"Generating {cfg.n_cells_proto} prototype cells...")
             proto = make_cells_prototype(
                 n=cfg.n_cells_proto,
                 provinces=all_provinces,
                 province_to_zone=province_to_zone,
                 seed=cfg.seed,
             )
+            debug(f"Synthesizing {cfg.n_cells} cells from prototype...")
             cells = synthesize_cells(
                 proto,
                 num_rows=cfg.n_cells,
@@ -461,17 +497,20 @@ def run_pipeline(cfg: PipelineConfig) -> int:
                 seed=cfg.seed,
             )
             cells.to_parquet(final_dir / "cells.parquet", index=False)
+            debug(f"Generated {len(cells)} cells, saved to {final_dir / 'cells.parquet'}")
             return cells
 
         cells = step("STEP 02 - Cells", run_cells)
 
         def run_users():
+            debug(f"Generating {cfg.n_users_proto} prototype users...")
             proto = make_users_prototype(
                 n=cfg.n_users_proto,
                 provinces=all_provinces,
                 province_to_zone=province_to_zone,
                 seed=cfg.seed,
             )
+            debug(f"Synthesizing {cfg.n_users} users from prototype...")
             users = synthesize_users(
                 proto,
                 num_rows=cfg.n_users,
@@ -479,6 +518,9 @@ def run_pipeline(cfg: PipelineConfig) -> int:
                 seed=cfg.seed,
             )
             users.to_parquet(final_dir / "users.parquet", index=False)
+            debug(f"Generated {len(users)} users, saved to {final_dir / 'users.parquet'}")
+            if cfg.sample_users is not None:
+                debug(f"Note: Will sample {cfg.sample_users} users for sessions (from {len(users)} total)")
             return users
 
         users = step("STEP 03 - Users", run_users)
@@ -487,11 +529,14 @@ def run_pipeline(cfg: PipelineConfig) -> int:
             users_for_sessions = users
             if cfg.sample_users is not None:
                 n = min(cfg.sample_users, len(users))
+                debug(f"Sampling {n} users from {len(users)} total users...")
                 users_for_sessions = users.sample(
                     n=n, random_state=cfg.seed
                 ).reset_index(drop=True)
+                debug(f"Sampled users: {len(users_for_sessions)}")
 
             days = cfg.sample_days if cfg.sample_days is not None else cfg.days
+            debug(f"Generating sessions for {days} days...")
             sess_cfg = SessionGenConfig(
                 days=days,
                 mean_sessions_per_day=cfg.mean_sessions_per_day,
@@ -506,7 +551,9 @@ def run_pipeline(cfg: PipelineConfig) -> int:
                 start_date_local=cfg.start_date_local,
                 cfg=sess_cfg,
             )
+            debug(f"Generated {len(sessions)} sessions")
 
+            debug("Generating cell hourly KPIs...")
             cell_cfg = CellHourlyConfig(seed=cfg.seed)
             network_behavior = generate_cell_hourly(
                 cells=cells,
@@ -516,29 +563,37 @@ def run_pipeline(cfg: PipelineConfig) -> int:
                 zone_to_utc_offset_hours=zone_to_utc_offset_hours,
                 cfg=cell_cfg,
             )
+            debug(f"Generated {len(network_behavior)} cell-hourly records")
 
             sessions.to_parquet(inter_dir / "user_behavior.parquet", index=False)
             network_behavior.to_parquet(
                 inter_dir / "network_behavior.parquet", index=False
             )
+            debug(f"Saved intermediate files to {inter_dir}")
             return sessions, network_behavior
 
         sessions_raw, network_behavior = step("STEP 04 - Behavior", run_behavior)
 
         def run_sessions():
+            debug("Generating session KPIs (throughput, latency, QoE, etc.)...")
             kpi_cfg = SessionKpiConfig(seed=cfg.seed)
+            debug(f"SessionKpiConfig: alpha={kpi_cfg.alpha}, qoe_noise_sigma={kpi_cfg.qoe_noise_sigma}")
             sessions = generate_session_kpis(
                 sessions_raw=sessions_raw,
                 cells=cells,
                 cell_hourly=network_behavior,
+                users=users,
                 cfg=kpi_cfg,
             )
+            debug(f"Generated KPIs for {len(sessions)} sessions")
             sessions.to_parquet(final_dir / "sessions.parquet", index=False)
+            debug(f"Saved sessions to {final_dir / 'sessions.parquet'}")
             return sessions
 
         sessions = step("STEP 05 - Sessions", run_sessions)
 
         def run_events():
+            debug("Generating events (congestion, outage, handover failures, complaints)...")
             events = build_events(
                 users=users,
                 sessions_kpis=sessions,
@@ -547,7 +602,13 @@ def run_pipeline(cfg: PipelineConfig) -> int:
                 zone_to_utc_offset_hours=zone_to_utc_offset_hours,
                 seed=cfg.seed,
             )
+            debug(f"Generated {len(events)} events")
+            if cfg.verbose and len(events) > 0:
+                event_counts = events["event_type"].value_counts()
+                for event_type, count in event_counts.items():
+                    debug(f"  {event_type}: {count}")
             write_events_parquet(events, final_dir / "events.parquet")
+            debug(f"Saved events to {final_dir / 'events.parquet'}")
             return events
 
         events = step("STEP 06 - Events", run_events)

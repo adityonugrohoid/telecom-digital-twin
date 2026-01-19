@@ -26,8 +26,8 @@ class CellHourlyConfig:
     seed: int = 42
     days: int = 14
     start_date_utc: str = "2024-12-31"
-    noise_sigma: float = 0.05
-    drift_sigma_daily: float = 0.01
+    noise_sigma: float = 0.08
+    drift_sigma_daily: float = 0.015
     persistence_boost: float = 0.08
     congestion_threshold_pct: float = 85.0
 

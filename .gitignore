@@ -14,3 +14,6 @@ data/final/*
 !data/final/.gitkeep
 data/intermediate/*
 !data/intermediate/.gitkeep
+
+# Internal
+_private/
