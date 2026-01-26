@@ -17,3 +17,4 @@ data/intermediate/*
 
 # Internal
 _private/
+project-metadata.json

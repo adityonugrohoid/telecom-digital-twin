@@ -3,19 +3,9 @@
 ![Python](https://img.shields.io/badge/python-3.11+-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 ![Status](https://img.shields.io/badge/status-active-success.svg)
-![MVP](https://img.shields.io/badge/readiness-mvp-yellow.svg)
+![DIGITALTWINProject](https://img.shields.io/badge/project-DIGITAL%20TWIN-blueviolet.svg)
 
-> 🔗 **Part of the Digital Twin Project** | Data Generator
-
-## Production Readiness
-
-**Level: MVP**
-
-This system demonstrates production-focused data generation architecture with:
-- **Deterministic seeding** ensuring bit-exact reproducibility
-- **Schema-first approach** with strict validation
-- **Parquet storage** for columnar compression and schema enforcement
-- **Referential integrity validation** preventing data quality issues  
+> 🔗 **Part of the Digital Twin Project** | Data Generator  
 > See also: [Telecom QoE Analytics](https://github.com/adityonugrohoid/telecom-qoe-analytics) - Data Science Practice using this generated data
 
 ## Table of Contents
