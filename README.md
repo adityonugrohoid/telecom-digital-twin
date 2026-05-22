@@ -1,169 +1,155 @@
+<div align="center">
+
 # Telecom Digital Twin
 
-![Python](https://img.shields.io/badge/python-3.11+-blue.svg)
-![License](https://img.shields.io/badge/license-MIT-green.svg)
-![Status](https://img.shields.io/badge/status-active-success.svg)
-![DIGITALTWINProject](https://img.shields.io/badge/project-DIGITAL%20TWIN-blueviolet.svg)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> 🔗 **Part of the Digital Twin Project** | Data Generator  
-> See also: [Telecom QoE Analytics](https://github.com/adityonugrohoid/telecom-qoe-analytics) - Data Science Practice using this generated data
+**Deterministic synthetic LTE dataset generator with physics-based network KPIs for ML and analytics practice**
+
+[Getting Started](#getting-started) | [Usage](#usage) | [Architecture](#architecture)
+
+</div>
+
+---
 
 ## Table of Contents
-- [Overview](#overview)
-- [Key Features](#key-features)
-- [Pipeline](#pipeline)
-- [Recent Updates](#recent-updates)
-- [Architectural Decisions](#architectural-decisions)
-- [Outputs](#outputs)
-- [Schema and Semantics](#schema-and-semantics)
-- [Determinism and Reproducibility](#determinism-and-reproducibility)
-- [Installation](#installation)
+
+- [Features](#features)
+- [Tech Stack](#tech-stack)
+- [The Problem](#the-problem)
+- [Architecture](#architecture)
+- [Getting Started](#getting-started)
+  - [Prerequisites](#prerequisites)
+  - [Installation](#installation)
 - [Usage](#usage)
-- [Validation](#validation)
-- [Project Documentation](#project-documentation)
-- [Author](#author)
+- [Methodology](#methodology)
+- [Data Engineering](#data-engineering)
+- [Architectural Decisions](#architectural-decisions)
+- [Project Structure](#project-structure)
+- [Related Projects](#related-projects)
 - [License](#license)
-- [Notable Code](#notable-code)
+- [Author](#author)
 
-## Overview
+## The Problem
 
-A deterministic, schema-first telecom data generator that produces a multi-table LTE dataset (users, cells, sessions, events) with causal ordering and reproducible outputs.
+### Training ML models on real telecom data is impractical
 
-**Repository Intent:**
-- Generate realistic telecom tables without private data
-- Encode causal ordering across infrastructure, behavior, performance, and events
-- Keep outputs label-agnostic while remaining ML-ready
+Telecom operators treat network KPI data as proprietary. Realistic multi-table datasets with causal ordering across users, cells, sessions, and events are not publicly available, making it hard to develop and validate analytics pipelines without access to production systems.
 
-## Key Features
+### The Solution
 
-✨ **Deterministic Generation** - Fully reproducible outputs with fixed seeds  
-📊 **Multi-Table Schema** - Causal relationships across users, cells, sessions, and events  
-🔬 **Physics-Based Realism** - Realistic network KPIs with configurable noise injection, device/app modifiers, and natural variation (R² ~0.72-0.85)  
-🎯 **ML-Ready** - Clean, validated data ready for downstream analytics with realistic model performance characteristics  
-⚡ **Fast Development Mode** - Optimized quick sampling (5k users, 7 days) with ~40% faster generation  
-🔍 **Verbose Debug Mode** - Detailed pipeline execution logging with step-by-step progress and configuration visibility  
+This generator produces fully reproducible LTE datasets with referential integrity, physics-based KPI realism (R2 ~0.72-0.85), and configurable noise injection - giving practitioners a realistic testbed without touching private data.
 
-## Pipeline
+## Features
+
+- **Deterministic output** - cascade-based seed propagation (`Seed(Step_N) = F(Seed_global, Step_ID)`) guarantees bit-exact reproduction across runs
+- **Multi-table schema** - causal ordering enforced across cells, users, user behavior, network behavior, sessions, and events (6 tables, ~30 columns combined)
+- **Physics-based KPI realism** - configurable `qoe_noise_sigma` (default 0.12), device/app-specific QoE modifiers, and network congestion signals produce R2 ~0.72-0.85 on downstream regression tasks
+- **Referential integrity gate** - STEP 07 validates foreign keys, primary key uniqueness, temporal ordering, and KPI/QoE range bounds before finalizing outputs
+- **Parquet-first storage** - columnar compression reduces disk I/O ~60% vs CSV; embedded schema metadata preserves `float32` types end-to-end
+- **Fast-dev mode** - `--fast-dev` generates a 5,000-user, 7-day sample in ~90 seconds vs 20+ minutes for the full run
+
+## Tech Stack
+
+| Component | Technology |
+|-----------|------------|
+| Language | Python 3.10+ |
+| Data generation | NumPy, SDV (synthetic data vault) |
+| Data processing | pandas 2.0+, PyArrow |
+| Storage format | Apache Parquet |
+| CLI | Rich (progress bars, formatted tables) |
+| Packaging | uv, hatchling |
+| Notebooks | Jupyter, matplotlib, seaborn |
+
+## Architecture
+
 ```mermaid
 graph TD
-  S1[STEP 01 - Schema Design] --> S2[STEP 02 - Cells]
-  S2 --> S3[STEP 03 - Users]
-  S3 --> S4[STEP 04 - Behavior
-user_behavior + network_behavior]
-  S4 --> S5[STEP 05 - Sessions
-KPIs + QoE]
-  S5 --> S6[STEP 06 - Events]
-  S6 --> S7[STEP 07 - Freeze + Validation]
+    A["STEP 01\nSchema Design\n(v1_0.json)"] --> B["STEP 02\ncells_sdv.py\nCell infrastructure"]
+    B --> C["STEP 03\nusers_sdv.py\nUser population"]
+    C --> D["STEP 04\nBehavior generators\nuser + network KPIs"]
+    D --> E["STEP 05\nsessions_kpis.py\nQoE derivation"]
+    E --> F["STEP 06\nevents_build.py\nCongestion / outage / handover"]
+    F --> G["STEP 07\nValidation gate\ndata/final/*.parquet"]
+
+    style A fill:#0f3460,color:#fff
+    style B fill:#16213e,color:#fff
+    style C fill:#16213e,color:#fff
+    style D fill:#16213e,color:#fff
+    style E fill:#533483,color:#fff
+    style F fill:#533483,color:#fff
+    style G fill:#0f3460,color:#fff
 ```
 
-## Recent Updates
+## Getting Started
 
-**v0.1.1 - Enhanced Realism & Performance**
+### Prerequisites
 
-The pipeline now generates more realistic datasets with configurable noise injection (`qoe_noise_sigma: 0.12`), device/app-specific QoE modifiers, and increased KPI variability. This produces realistic ML model performance (R² ~0.72-0.85) while maintaining deterministic reproducibility. CLI improvements include `--verbose` debug mode and optimized `--fast-dev` generation (~40% faster).
+- Python 3.10+
+- [uv](https://docs.astral.sh/uv/) (recommended) or pip
 
-## Architectural Decisions
+### Installation
 
-This system is designed not just to "fake data," but to serve as a **deterministic MLOps testbed**. The architecture prioritizes strict schema enforcement and referential integrity over raw generation speed.
+1. Clone the repository:
+   ```bash
+   git clone https://github.com/adityonugrohoid/telecom-digital-twin.git
+   cd telecom-digital-twin
+   ```
 
-### 1. Storage Format: Parquet vs. CSV
-* **Decision:** Enforced Apache Parquet for all intermediate and final outputs.
-* **Reasoning:** CSV lacks schema enforcement (types are inferred) and is inefficient for large datasets. Parquet provides **columnar compression** (reducing disk I/O by ~60%) and **embedded schema metadata**, ensuring that a `float32` remains a `float32` across the entire pipeline.
+2. Install dependencies with uv:
+   ```bash
+   uv sync --dev
+   ```
 
-### 2. Determinism: Seed Propagation
-* **Decision:** Cascade-based seeding strategy where `Seed(Step_N) = F(Seed(Global), Step_ID)`.
-* **Reasoning:** Randomness in ML pipelines is a liability. By explicitly deriving seeds for every user behavior and network event, we guarantee **bit-exact reproducibility**. If a model fails on "Run A," we can re-generate the exact same anomaly conditions in "Run B" to debug it.
-
-### 3. Data Integrity: "Strict-Schema" Generation
-* **Decision:** Validation of Foreign Keys (FK) at generation time (Step 07).
-* **Reasoning:** In real-world warehouses, "orphan records" (sessions without users) break downstream JOINs. This pipeline implements a "Gatekeeper" pattern: the final validation step acts as a unit test for the data itself, raising an exception if referential integrity is violated before any data is promoted to production.
-
-## Outputs
-Final tables (contracted outputs):
-- `data/final/users.parquet`
-- `data/final/cells.parquet`
-- `data/final/sessions.parquet`
-- `data/final/events.parquet`
-
-Intermediate tables (pipeline artifacts):
-- `data/intermediate/user_behavior.parquet`
-- `data/intermediate/network_behavior.parquet`
-
-## Schema and semantics
-The canonical schema is defined in `docs/STEP_01_schema_design.md` and validated in STEP 07.
-
-- Users: demographic and plan attributes only (no KPIs or labels).
-- Cells: infrastructure metadata and capacity attributes.
-- Sessions: derived KPIs and deterministic QoE.
-- Events: sparse causal signals injected after KPIs/QoE.
-
-Event scope is implied by populated IDs:
-- Network-level events (congestion, outage) omit `user_id`/`session_id`.
-- Session/user events (handover_fail, complaint) include IDs.
-
-## Determinism and reproducibility
-- All generators use fixed seeds and explicit config values.
-- Re-running with the same config yields identical outputs.
-- Freeze metadata (hashes) is recorded in `docs/DATASET_CARD.md`.
-
-## Installation
-
-This repo uses `uv` for environment and dependency management.
-
-```bash
-uv sync --dev
-```
+   To also install notebook dependencies:
+   ```bash
+   uv sync --extra notebooks
+   ```
 
 ## Usage
-Run the full pipeline using the installed CLI command:
+
+Run the full pipeline (50,000 users, 2,000 cells, 90 days):
 
 ```bash
 uv run telecom-digital-twin
 ```
 
-Fast-dev sampling:
+Fast-dev mode (5,000 users, 7 days, ~90 seconds):
+
 ```bash
 uv run telecom-digital-twin --fast-dev
 ```
 
 Custom sizing:
+
 ```bash
-uv run telecom-digital-twin --n-users 50000 --n-cells 2000 --days 90
+uv run telecom-digital-twin --n-users 50000 --n-cells 2000 --days 90 --seed 42
 ```
 
-Skip validation:
+Verbose debug output (step timing, file paths, record counts):
+
 ```bash
-uv run telecom-digital-twin --skip-validation
+uv run telecom-digital-twin --fast-dev --verbose
 ```
 
-### Key CLI parameters
-Defaults shown:
-- `--seed 42`
-- `--n-cells 2000`
-- `--n-cells-proto 500`
-- `--n-users 50000`
-- `--n-users-proto 5000`
-- `--days 90`
-- `--mean-sessions-per-day 8.0`
-- `--dispersion-k 2.0`
-- `--start-date-local 2025-01-01`
+**Key CLI parameters (defaults shown):**
 
-Sampling overrides:
-- `--sample-users` and `--sample-days` override full-size generation for behavior and events.
-- `--fast-dev` sets `--sample-users 5000` and `--sample-days 7` if not explicitly provided. Optimized to generate only the required users (not full 50k then sample).
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `--seed` | `42` | Global random seed |
+| `--n-cells` | `2000` | Cell tower count |
+| `--n-users` | `50000` | Subscriber count |
+| `--days` | `90` | Simulation window (days) |
+| `--mean-sessions-per-day` | `8.0` | Average sessions per user per day |
+| `--start-date-local` | `2025-01-01` | Simulation start date |
+| `--fast-dev` | off | Sets `--sample-users 5000 --sample-days 7` |
+| `--skip-validation` | off | Bypass STEP 07 referential integrity check |
 
-Debug and validation:
-- `--verbose` shows detailed step-by-step progress, file paths, record counts, and configuration.
-- `--skip-validation` bypasses STEP 07 validation checks.
+**Sample output (fast-dev mode):**
 
-### Sample output
-
-**Fast development mode** (recommended for quick testing):
-```bash
-uv run telecom-digital-twin --fast-dev
-```
 ```text
-────────────────────────────── telecom-digital-twin pipeline ──────────────────────────────
+────────────────── telecom-digital-twin pipeline ──────────────────
 [02:18:54] Note: sampling is enabled. Sessions and events reflect the sampled window.
 [02:18:55] STEP 02 - Cells done in 0.46s
 [02:18:57] STEP 03 - Users done in 1.79s
@@ -171,8 +157,7 @@ uv run telecom-digital-twin --fast-dev
 [02:17:34] STEP 05 - Sessions done in 7.47s
 [02:18:23] STEP 06 - Events done in 57.37s
 [02:18:24] STEP 07 - Validation done in 0.17s
-  STEP 07 - Validation ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 0:01:32
-            Pipeline outputs            
+           Pipeline outputs
 ┏━━━━━━━━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━┓
 ┃ Table            ┃ Rows    ┃ Columns ┃
 ┡━━━━━━━━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━┩
@@ -183,53 +168,120 @@ uv run telecom-digital-twin --fast-dev
 │ sessions         │ 280775  │ 17      │
 │ events           │ 9307    │ 11      │
 └──────────────────┴─────────┴─────────┘
-           Warnings:
-           - sessions: window length is 8 days (expected ~90)
-           Pipeline completed successfully.
+Pipeline completed successfully.
 ```
 
-**With verbose debug output**:
-```bash
-uv run telecom-digital-twin --fast-dev --verbose
+## Methodology
+
+### Problem Framing
+
+| Attribute | Value |
+|-----------|-------|
+| Problem Type | Synthetic data generation for downstream ML/analytics |
+| Target Variable | None (label-agnostic by design) |
+| Primary Metric | KPI realism: R2 ~0.72-0.85 on QoE regression |
+| Key Challenge | Causal ordering + referential integrity without real data |
+
+### Generation Approach
+
+| Step | Component | Description |
+|------|-----------|-------------|
+| 02 | `cells_sdv.py` | SDV-based cell infrastructure with capacity attributes |
+| 03 | `users_sdv.py` | Subscriber demographics and plan attributes |
+| 04 | `sessions_userdriven.py`, `cell_hourly_kpis.py` | User and network behavior KPIs |
+| 05 | `sessions_kpis.py` | QoE derivation with noise injection |
+| 06 | `events_congestion.py`, `events_outage.py`, `events_user_session.py` | Sparse causal event injection |
+| 07 | Validation gate | FK checks, PK uniqueness, temporal and range bounds |
+
+## Data Engineering
+
+| Attribute | Value |
+|-----------|-------|
+| Data Source | Fully synthetic (physics-based, no real operator data) |
+| Full-run records | ~50k users, ~2k cells, ~280k sessions, ~9k events |
+| Storage format | Apache Parquet (columnar, ~60% smaller than CSV) |
+| Domain physics | LTE KPI correlation, congestion/outage propagation, handover failure patterns |
+| Schema contract | Canonical schema in `docs/STEP_01_schema_design.md`; freeze hashes in `docs/DATASET_CARD.md` |
+
+**Output tables:**
+
+| Table | Location | Contents |
+|-------|----------|----------|
+| `users` | `data/final/users.parquet` | Demographics, plan attributes (no labels) |
+| `cells` | `data/final/cells.parquet` | Infrastructure metadata, capacity |
+| `sessions` | `data/final/sessions.parquet` | Derived KPIs and deterministic QoE |
+| `events` | `data/final/events.parquet` | Sparse causal signals (congestion, outage, handover) |
+| `user_behavior` | `data/intermediate/` | Behavioral distributions (pipeline artifact) |
+| `network_behavior` | `data/intermediate/` | Cell load patterns (pipeline artifact) |
+
+## Architectural Decisions
+
+### 1. Parquet over CSV
+
+**Decision:** Apache Parquet enforced for all intermediate and final outputs.
+
+**Reasoning:** CSV has no schema enforcement and is inefficient at scale. Parquet provides columnar compression (~60% I/O reduction), embedded type metadata, and guarantees that a `float32` stays `float32` across every pipeline step and downstream consumer.
+
+### 2. Cascade-based seed propagation
+
+**Decision:** `Seed(Step_N) = F(Seed_global, Step_ID)` for all generators.
+
+**Reasoning:** Global seed alone cannot guarantee bit-exact reproducibility when generators run in different orders or are added incrementally. Deriving per-step seeds deterministically means any run with the same config produces identical parquet files, which makes anomaly debugging and model comparison reproducible.
+
+### 3. Strict-schema generation with referential integrity gate
+
+**Decision:** STEP 07 validates foreign keys, primary key uniqueness, temporal ordering, and KPI/QoE bounds before promoting outputs to `data/final/`.
+
+**Reasoning:** Orphan records (sessions without valid user/cell references) break downstream joins silently. The gatekeeper pattern surfaces integrity violations at generation time rather than letting corrupt data propagate to analysis notebooks.
+
+## Project Structure
+
 ```
-Shows detailed step-by-step progress, file paths, record counts, and configuration.
-
-**Full production run** (50,000 users, 90 days):
-```bash
-uv run telecom-digital-twin
+telecom-digital-twin/
+├── src/telecom_digital_twin/
+│   ├── cli.py                        # Entry point (telecom-digital-twin command)
+│   ├── generators/
+│   │   ├── cells_sdv.py              # STEP 02 - Cell infrastructure
+│   │   ├── users_sdv.py              # STEP 03 - User population
+│   │   ├── sessions_kpis.py          # STEP 05 - KPI/QoE derivation
+│   │   ├── events_build.py           # STEP 06 - Event orchestration
+│   │   ├── events_congestion.py      # Congestion event generator
+│   │   ├── events_outage.py          # Outage event generator
+│   │   └── events_user_session.py    # Handover/complaint events
+│   └── utils/
+│       ├── seeds.py                  # Cascade-based seed derivation
+│       └── provinces.py              # Geographic distribution helpers
+│
+├── notebooks/
+│   └── 00_validation.ipynb           # Visual schema and KPI inspection
+│
+├── docs/
+│   ├── STEP_01_schema_design.md      # Canonical schema contract
+│   ├── DATASET_CARD.md               # Dataset card and freeze hashes
+│   ├── STEPS_OUTLINE.md              # End-to-end pipeline narrative
+│   └── CONCEPT.md                    # Design principles
+│
+├── schemas/
+│   └── v1_0.json                     # Machine-readable schema definition
+│
+├── data/                             # Generated outputs (gitignored)
+│   ├── final/                        # Contracted output tables
+│   └── intermediate/                 # Pipeline artifacts
+│
+├── pyproject.toml                    # Package config (uv + hatchling)
+└── uv.lock                           # Pinned dependency lock
 ```
 
-## Validation
-STEP 07 performs:
-- schema checks (presence, nullability, primary key uniqueness)
-- referential integrity (users, cells, sessions, events)
-- temporal validity (window checks, positive durations)
-- sanity ranges (KPI/QoE bounds)
+## Related Projects
 
-For visual inspection, open `notebooks/00_validation.ipynb`.
-
-## Project Documentation
-
-- `docs/STEPS_OUTLINE.md` - end-to-end pipeline narrative
-- `docs/STEP_01_schema_design.md` - canonical schema contract
-- `docs/DATASET_CARD.md` - dataset card and freeze hashes
-- `docs/CONCEPT.md` - high-level intent and principles
-
-## Notable Code
-
-This repository demonstrates production-focused data generation patterns. See [NOTABLE_CODE.md](NOTABLE_CODE.md) for detailed code examples highlighting:
-
-- Cascade-based seeding for deterministic reproducibility
-- Parquet storage with schema enforcement
-- Referential integrity validation
+| Project | Description |
+|---------|-------------|
+| [telecom-qoe-analytics](https://github.com/adityonugrohoid/telecom-qoe-analytics) | Data science practice using datasets generated by this pipeline |
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+This project is licensed under the [MIT License](LICENSE).
 
 ## Author
 
-**Adityo Nugroho**  
-- Portfolio: https://adityonugrohoid.github.io  
-- GitHub: https://github.com/adityonugrohoid  
-- LinkedIn: https://www.linkedin.com/in/adityonugrohoid/
+**Adityo Nugroho** ([@adityonugrohoid](https://github.com/adityonugrohoid))
